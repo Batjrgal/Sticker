@@ -1,0 +1,58 @@
+name: Update Sticker Manifest
+
+on:
+  push:
+    branches:
+      - main # Таны branch 'master' бол өөрчлөөрэй
+    paths:
+      - 'stickers/*.png'
+      - 'stickers/**/*.png'
+
+jobs:
+  update-manifest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate stickers/manifest.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+
+            const dir = "./stickers";
+            if (!fs.existsSync(dir)) {
+              console.log("stickers/ хавтас олдсонгүй.");
+              process.exit(0);
+            }
+
+            // GitHub repo-ийн мэдээллийг орчноос авах
+            const repository = process.env.GITHUB_REPOSITORY; // "owner/repo"
+            const ref = process.env.GITHUB_REF_NAME; // "main" эсвэл "master"
+            const rawBaseUrl = `https://raw.githubusercontent.com/${repository}/${ref}/stickers`;
+
+            const files = fs.readdirSync(dir)
+              .filter(file => file.toLowerCase().endsWith(".png"))
+              .map(file => {
+                const nameWithoutExt = path.parse(file).name;
+                return {
+                  name: nameWithoutExt,
+                  file: file,
+                  url: `${rawBaseUrl}/${file}`
+                };
+              });
+
+            const manifestPath = path.join(dir, "manifest.json");
+            fs.writeFileSync(manifestPath, JSON.stringify(files, null, 2));
+            console.log("manifest.json амжилттай шинэчлэгдлээ.");
+          '
+
+      - name: Commit and Push changes
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "auto: update stickers/manifest.json"
+          file_pattern: "stickers/manifest.json"
